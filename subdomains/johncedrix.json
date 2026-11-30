@@ -7,10 +7,6 @@
   "records": {
     "CNAME": {
       "value": "5530cda4fc164f9f.vercel-dns-017.com."
-    },
-    "TXT": {
-      "value": "vc-domain-verify=johncedrix.is-pinoy.dev,2c4f7349b0e01892ae34",
-      "provider": "vercel"
     }
   }
 }
