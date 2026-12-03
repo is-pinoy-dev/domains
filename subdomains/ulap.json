@@ -1,0 +1,16 @@
+{
+  "$schema": "https://raw.githubusercontent.com/is-pinoy-dev/ecosystem/main/packages/schemas/schema/v1/subdomain.schema.json",
+  "subdomain": "ulap",
+  "owner": {
+    "github": "nullifythevoid"
+  },
+  "records": {
+    "CNAME": {
+      "value": "50cd5f667026950a.vercel-dns-017.com."
+    },
+    "TXT": {
+      "value": "vc-domain-verify=ulap.is-pinoy.dev,1103fc3b4b810bebbc10",
+      "provider": "vercel"
+    }
+  }
+}
