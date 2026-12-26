@@ -1,0 +1,16 @@
+{
+  "$schema": "https://raw.githubusercontent.com/is-pinoy-dev/ecosystem/main/packages/schemas/schema/v1/subdomain.schema.json",
+  "subdomain": "adriaanamd",
+  "owner": {
+    "github": "adriaanamd"
+  },
+  "records": {
+    "CNAME": {
+      "value": "d22cebab05a16129.vercel-dns-017.com."
+    },
+    "TXT": {
+      "value": "vc-domain-verify=adriaanamd.is-pinoy.dev,da6907435d2557187785",
+      "provider": "vercel"
+    }
+  }
+}
