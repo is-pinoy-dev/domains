@@ -371,11 +371,14 @@ jobs:
               tag="$TAG_LIVE"
               reaction="$REACT_MERGED"
               # A removal-only PR has no URL to point at, so it must not render
-              # "Live shortly at:" followed by nothing.
-              reply=$(jq -r --arg root "$ROOT_DOMAIN" '
+              # "Live shortly at:" followed by nothing. The badge link is in
+              # <> so Discord does not add a second preview under the site's.
+              reply=$(jq -r --arg root "$ROOT_DOMAIN" \
+                --arg badge "https://docs.is-pinoy.dev/guides/workflow/after-merge#show-your-badge" '
                 [.[] | select(.action != "remove") | "https://" + .subdomain + "." + $root] as $live |
                 if ($live | length) > 0
                 then "✅ **Merged.** Live shortly at:\n" + ($live | join("\n"))
+                  + "\n\nWant to show it off? Get your badge: <" + $badge + ">"
                 else "✅ **Merged.** Records removed."
                 end' entries.json)
             else
