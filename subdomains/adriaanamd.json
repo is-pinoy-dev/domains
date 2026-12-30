@@ -7,10 +7,6 @@
   "records": {
     "CNAME": {
       "value": "d22cebab05a16129.vercel-dns-017.com."
-    },
-    "TXT": {
-      "value": "vc-domain-verify=adriaanamd.is-pinoy.dev,da6907435d2557187785",
-      "provider": "vercel"
     }
   }
 }
