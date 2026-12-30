@@ -6,13 +6,8 @@ on:
       - main
     paths:
       - "subdomains/**"
-      # The snapshot POST below is the only thing that refreshes the
-      # dashboard's read model, so a change to how it is built has to be able
-      # to re-run without waiting for the next registration.
       - ".github/workflows/sync.yml"
-      - "scripts/build-snapshot.sh"
-  # Re-sync Cloudflare and rebuild the dashboard's read model on demand — for
-  # a backfill after the read model has drifted, or to recover a failed run.
+  # Re-sync Cloudflare on demand, to recover a failed run.
   workflow_dispatch:
 
 jobs:
@@ -53,11 +48,6 @@ jobs:
     steps:
       - name: Checkout domains
         uses: actions/checkout@v7
-        with:
-          # Full history: the dashboard snapshot dates each subdomain from the
-          # first and last commit to touch its file, and a shallow clone has
-          # neither.
-          fetch-depth: 0
 
       - name: Setup Node.js
         uses: actions/setup-node@v7
@@ -70,8 +60,8 @@ jobs:
       - name: Sync subdomains
         id: sync
         # The dashboard is told the outcome either way — a failed sync should
-        # leave the rows marked failed, not leave the read model untouched and
-        # silently stale. The job is failed again at the end of the run.
+        # leave the rows marked failed rather than looking untouched. The job
+        # is failed again at the end of the run.
         continue-on-error: true
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -83,41 +73,51 @@ jobs:
           PORTFOLIO_WORKER: tools-portfolio-proxy
         run: is-pinoy registry sync --dir ./subdomains --yes
 
-      # The dashboard reads its domain list from a D1 table that is a read
-      # model of this repo, refreshed only by the snapshot below. Without it
-      # the dashboard keeps serving whatever it was last told: subdomains
-      # registered since then never appear, and ones removed here linger.
-      - name: Build registry snapshot
+      # The dashboard keeps its own D1 projection of this repo current on a
+      # schedule, so it does not need anything from here to be correct. This
+      # step exists for two narrower reasons: a new registration shows up in
+      # seconds instead of at the next tick, and the dashboard learns whether
+      # Cloudflare actually accepted the changes — which reading this repo
+      # cannot tell it.
+      #
+      # Deliberately not allowed to fail the run. The schedule is the
+      # guarantee; this is a shortcut, and a missing secret or a dashboard
+      # that is down should cost freshness, not a red registry.
+      - name: Tell the dashboard how the sync went
         if: always()
-        env:
-          SNAPSHOT_STATUS: ${{ steps.sync.outcome == 'success' && 'synced' || 'failed' }}
-          SNAPSHOT_ERROR: >-
-            ${{ steps.sync.outcome == 'success' && '' ||
-            format('registry sync failed in run {0}', github.run_id) }}
-        run: ./scripts/build-snapshot.sh ./subdomains snapshot.json
-
-      - name: Notify dashboard
-        if: always()
+        continue-on-error: true
         env:
           DASHBOARD_URL: ${{ vars.DASHBOARD_URL || 'https://dashboard.is-pinoy.dev' }}
           REGISTRY_SYNC_SECRET: ${{ secrets.REGISTRY_SYNC_SECRET }}
+          SYNC_STATUS: ${{ steps.sync.outcome == 'success' && 'synced' || 'failed' }}
+          SYNC_ERROR: >-
+            ${{ steps.sync.outcome == 'success' && '' ||
+            format('registry sync failed in run {0}', github.run_id) }}
         run: |
           if [ -z "$REGISTRY_SYNC_SECRET" ]; then
-            echo "::error::REGISTRY_SYNC_SECRET is not set - the dashboard's" \
-              "domain list will stay stale until it is."
-            exit 1
+            echo "::notice::REGISTRY_SYNC_SECRET is not set, so the dashboard" \
+              "was not told about this run. Its scheduled refresh will pick" \
+              "the changes up within the hour."
+            exit 0
           fi
+          body=$(jq -nc \
+            --arg status "$SYNC_STATUS" \
+            --arg syncedAt "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            --arg error "$SYNC_ERROR" \
+            '{syncStatus: $status, syncedAt: $syncedAt}
+             + (if $error == "" then {} else {error: $error} end)')
           code=$(curl -sS -o response.txt -w '%{http_code}' \
-            -X POST "$DASHBOARD_URL/api/registry/events" \
+            -X POST "$DASHBOARD_URL/api/registry/refresh" \
             -H "Authorization: Bearer $REGISTRY_SYNC_SECRET" \
             -H "Content-Type: application/json" \
-            --data @snapshot.json)
-          echo "HTTP $code"
-          cat response.txt
+            --data "$body") || true
+          echo "HTTP ${code:-000}"
+          cat response.txt 2>/dev/null || true
           echo
           if [ "$code" != "200" ]; then
-            echo "::error::Dashboard rejected the registry snapshot (HTTP $code)."
-            exit 1
+            echo "::warning::The dashboard did not accept the sync report" \
+              "(HTTP ${code:-000}). Its scheduled refresh will pick the" \
+              "changes up within the hour."
           fi
 
       - name: Fail if the Cloudflare sync failed
